@@ -1,9 +1,9 @@
-// Apple TV 中文封面 0.1.0-beta | Surge iOS / Mac | independent experiment
+// Apple TV 中文封面 0.1.1-beta | Surge iOS / Mac | independent experiment
 // Optional TMDB: This product uses the TMDB API but is not endorsed or certified by TMDB.
 (function () {
   'use strict';
-  const prefix = 'TVArtZH01', ver = '0.1.0 β', started = Date.now();
-  const deadline = 2600, day = 86400000;
+  const prefix = 'TVArtZH01', ver = '0.1.1 β', started = Date.now();
+  const day = 86400000;
   let finished = false;
   function done(x) { if (!finished) { finished = true; $done(x || {}); } }
   function read(k, d) {
@@ -144,6 +144,109 @@
     return 'https://uts-api.itunes.apple.com/uts/v3/'+target+'?caller='+caller+
       '&pfm='+pfm+'&v='+version+'&sf=143470&locale=zh-Hant';
   }
+  // Require the public page, the explicitly title-art UI slot, and visually verified asset identity.
+  // A Chinese page title, alt text, or locale does not prove that an image contains Chinese text.
+  const verified = {
+    'umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew': {
+      kind:'show', slug:'%E5%90%9B%E4%B8%BB%E8%A8%88%E7%95%AB%E7%A5%9E%E7%A5%95%E7%B5%84%E7%B9%94%E8%88%87%E6%80%AA%E7%8D%B8%E4%B9%8B%E8%AC%8E',
+      asset:'SASblfltdW4oq8d8w2Rp4w', english:'2Pvq9Q1gy7cxOpfXK1_8Ew', width:432, height:162, ratio:390/162
+    }
+  };
+  const detail=/^(shows|movies)\/(umc\.cmc\.[A-Za-z0-9_-]+)$/.exec(path);
+  const webKind=detail && (detail[1]==='shows' ? 'show':'movie');
+  const knownPage=detail && verified[detail[2]]?.kind===webKind;
+  const deadline=knownPage ? 4200 : 2600;
+  const titleSlot=f=>f.kind==='logos' && /^(?:(?:show|movie|series|content|product))?(?:title(?:treatment|logo|art)|keyartlogo)$/i.test(f.k);
+  function publicSlot(it,f) {
+    if (!titleSlot(f)) return false;
+    if (!isZH(f.lang)) return true;
+    // Locale in the request can say Chinese even when this exact CDN asset is the verified English logo.
+    const pin=verified[it.id];
+    const asset=String(f.obj[f.prop]).match(/^https:\/\/is[0-9]{1,2}-ssl\.mzstatic\.com\/image\/thumb\/([A-Za-z0-9_-]+)\//);
+    return !!(pin && asset && asset[1]===pin.english);
+  }
+  function publicURL(value, kind, id, needsSlug) {
+    if (typeof value!=='string' || value.length>700) return false;
+    const head='https://tv.apple.com/tw/'+kind+'/';
+    if (!value.startsWith(head)) return false;
+    const tail=value.slice(head.length).replace(/\/$/,'').split('/');
+    const slug=tail.length===2 && /^(?:[A-Za-z0-9_-]|%[A-Fa-f0-9]{2}){1,220}$/.test(tail[0]) && !/%(?:2e|2f|5c|23|3f|25)/i.test(tail[0]);
+    return tail[tail.length-1]===id && (slug || !needsSlug && tail.length===1);
+  }
+  function htmlAttr(tag, key) {
+    const match=tag.match(new RegExp('\\s'+key+'\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')','i'));
+    return match ? (match[1] ?? match[2]) : '';
+  }
+  function titleMarkup(html) {
+    const marker=/<div\b[^>]*\sdata-testid=(?:"content-title"|'content-title')[^>]*>/gi;
+    const start=marker.exec(html);
+    if (!start || marker.exec(html)) return '';
+    const tail=html.slice(start.index+start[0].length,start.index+12000);
+    const divs=/<\/?div\b[^>]*>/gi;
+    let m, depth=1;
+    while((m=divs.exec(tail))) {
+      if (m[0][1]==='/') { if (--depth===0) return tail.slice(0,m.index); }
+      else depth++;
+    }
+    return '';
+  }
+  function publicArt(html, kind, item) {
+    const head=html.slice(0,Math.min(html.length,130000));
+    const canonical=(head.match(/<link\b[^>]*>/gi)||[]).filter(tag=>htmlAttr(tag,'rel')==='canonical');
+    if (canonical.length!==1 || !publicURL(htmlAttr(canonical[0],'href'),kind,item.id,true)) return {reason:'苹果官网详情身份不匹配，保留原图'};
+    const block=titleMarkup(html);
+    if (!block || !han((block.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)||[])[1])) return {reason:'苹果官网无可核验的中文片名图，保留原图'};
+    const pin=verified[item.id];
+    if (!pin) return {reason:'苹果官网有中文片名，图片语种未核验，保留原图'};
+    const pictures=block.match(/<picture\b[^>]*>[\s\S]*?<\/picture>/gi)||[];
+    if (pictures.length!==1) return {reason:'苹果官网有中文片名，图位不明确，保留原图'};
+    const candidates=new Set();
+    for (const source of pictures[0].match(/<source\b[^>]*>/gi)||[]) {
+      if (htmlAttr(source,'type')!=='image/png') continue;
+      for (const src of htmlAttr(source,'srcset').split(',')) {
+        const value=src.trim().split(/\s+/)[0];
+        const asset=value.match(/^https:\/\/is[0-9]{1,2}-ssl\.mzstatic\.com\/image\/thumb\/([A-Za-z0-9_-]{6,128})\/(\d{2,4})x(\d{2,4})\.png$/);
+        if (asset && asset[1]===pin.asset && +asset[2]===pin.width && +asset[3]===pin.height) candidates.add(value);
+      }
+    }
+    if (candidates.size!==1) return {reason:'苹果官网片名图已变更或缺失，保留原图'};
+    const art={}, u=candidates.values().next().value;
+    for (const f of item.fields) {
+      if (publicSlot(item,f) && (!f.ratio || Math.abs(pin.ratio/f.ratio-1)<0.45)) art[f.k]={u,r:pin.ratio,p:true};
+    }
+    return Object.keys(art).length ? {art,reason:'苹果官网：已核验同片中文片名图'}
+      : {reason:'苹果官网有中文片名图，但当前图位或比例不符，保留原图'};
+  }
+  function publicDetail(kind,item,cb) {
+    const pin=verified[item.id];
+    const target='https://tv.apple.com/tw/'+kind+'/' +(pin ? pin.slug+'/' : '')+item.id;
+    function visit(url, redirected) {
+      if (finished) return;
+      if (Date.now()-started>deadline-180) return cb({reason:'苹果官网查询时间不足，保留原图'});
+      let called=false;
+      const once=(err,r,body)=>{
+        if (called || finished) return; called=true;
+        const status=r&&Number(r.status);
+        if (!err && [301,302,307,308].includes(status) && !redirected) {
+          const headers=r.headers||{};
+          const location=headers[Object.keys(headers).find(k=>k.toLowerCase()==='location')];
+          if (publicURL(location,kind,item.id,true) && location!==url) return visit(location,true);
+          return cb({reason:'苹果官网跳转不符合当前影片，保留原图'});
+        }
+        if (err || status!==200 || typeof body!=='string' || body.length>1500000)
+          return cb({reason:'苹果官网暂不可用，保留原图'});
+        let result;
+        try { result=publicArt(body,kind,item); }
+        catch (_) { result={reason:'苹果官网图位无法验证，保留原图'}; }
+        cb(result);
+      };
+      try {
+        $httpClient.get({url,headers:{Accept:'text/html','Accept-Language':'zh-TW,zh;q=0.9'},timeout:2,
+          'auto-redirect':false,'auto-cookie':false},once);
+      } catch(_) { once(true); }
+    }
+    visit(target,false);
+  }
   function norm(v) { return String(v||'').toLowerCase().replace(/[\s.:'’!?,·《》&-]/g,''); }
   function choose(rows, item) {
     if (!Array.isArray(rows)) return null;
@@ -224,14 +327,15 @@
       const rec=db[it.id];
       if (!rec) continue;
       for(const f of it.fields) {
-        if (isZH(f.lang) || (edits.has(f.obj) && edits.get(f.obj).has(f.prop))) continue;
-        const orig = f.obj[f.prop];
         const a=rec.until>now && rec.art && rec.art[f.k];
+        if ((isZH(f.lang) && !(a && a.p && publicSlot(it,f))) || (edits.has(f.obj) && edits.get(f.obj).has(f.prop))) continue;
+        const orig = f.obj[f.prop];
         const b=token && rec.tmUntil>now && rec.tm && rec.tm[f.kind];
         const ok=(x,tol)=>x && (!x.r || !f.ratio || Math.abs(x.r/f.ratio-1)<tol);
         const tol = f.kind==='logos' ? 0.55 : 0.17;
-        const isTM = ok(b,tol) && tmURL(b.u);
-        const u=isTM?b.u : ok(a,tol) && appleURL(a.u) ? a.u : '';
+        const isTM = !isZH(f.lang) && ok(b,tol) && tmURL(b.u);
+        const appleOK=ok(a,tol) && appleURL(a.u) && (!a.p || titleSlot(f) && verified[it.id] && a.u.includes('/'+verified[it.id].asset+'/'));
+        const u=isTM?b.u : appleOK ? a.u : '';
         if (!u || u===orig) continue;
         if (!edits.has(f.obj)) edits.set(f.obj,new Map());
         edits.get(f.obj).set(f.prop,{orig,u}); n++; if (isTM) tn++;
@@ -241,7 +345,7 @@
   }
   function run() {
     if (mode==='clear') {
-      save(key,{}); save('Status',{}); save('Throttle',{}); report('已清理，请切回 auto'); return done();
+      save(key,{}); save('Status',{}); save('Throttle',{}); save('WebThrottle',{}); report('已清理，请切回 auto'); return done();
     }
     let doc;
     try { doc=JSON.parse($response.body); } catch (_) { report('未识别 JSON，已保留原内容'); return done(); }
@@ -273,7 +377,30 @@
       /^(shows|movies)/.test(path) ? '' : 'channel';
     const recent=group && throttle[group]>now;
     if (recent) reason='目录短时缓存';
-    if (needed && !recent && !(param('sf',/^\d{6}$/,'')==='143470' && /^zh-Hant/.test(param('locale',/^[a-zA-Z_-]+$/,'')))) {
+    const owner=detail && index.get(detail[2]);
+    const siteEnabled=knownPage && owner;
+    function lookupWeb(next) {
+      if (!owner || !owner.fields.some(f=>publicSlot(owner,f))) {
+        reason+=' · 当前详情无明确的待替换片名图'; return next();
+      }
+      const times=read('WebThrottle',{});
+      if (times[owner.id]>Date.now()) { reason+=' · 官网短时缓存，保留现有结果'; return next(); }
+      const valid=Object.keys(times).filter(x=>isID(x) && times[x]>Date.now()).sort((a,b)=>times[b]-times[a]).slice(0,60);
+      const seen=Object.fromEntries(valid.map(x=>[x,times[x]]));
+      seen[owner.id]=Date.now()+90000; save('WebThrottle',seen);
+      reason+=' · 正在核验苹果官网';
+      publicDetail(webKind,owner,result=>{
+        if (result.art) put(owner.id,result.art,false);
+        reason=reason.replace(' · 正在核验苹果官网','')+' · '+result.reason;
+        next();
+      });
+    }
+    if (siteEnabled) {
+      const rec=db[owner.id];
+      const cached=rec && rec.until>now && rec.art && owner.fields.some(f=>titleSlot(f) && rec.art[f.k] && rec.art[f.k].p);
+      if (!cached) pending.push(lookupWeb);
+    }
+    if (!siteEnabled && needed && !recent && !(param('sf',/^\d{6}$/,'')==='143470' && /^zh-Hant/.test(param('locale',/^[a-zA-Z_-]+$/,'')))) {
       reason='苹果目录等待中';
       pending.push(next=>fetchJSON(catalog,{'Accept':'application/json','Accept-Language':'zh-TW,zh;q=0.9'},(data,state)=>{
         try {
@@ -282,6 +409,7 @@
           for (const id of Object.keys(art)) put(id,art[id],false);
           reason=data?'台区候选 '+Object.keys(art).length+' 部':'苹果目录 '+state;
         } catch (_) { reason='苹果目录格式不匹配'; }
+        if(state==='400' && owner) reason='苹果目录 HTTP 400 · 尚无该片的官网中文图位验证，保留未匹配原图';
         next();
       }));
     }
@@ -309,7 +437,7 @@
     } else if (opt.token && opt.token!=='off') tmState=' · 令牌格式有误';
     let left=pending.length;
     if (!left) return complete();
-    setTimeout(()=>{if(!finished){reason='到时使用已有结果';complete();}},Math.max(1,deadline-(Date.now()-started)));
+    setTimeout(()=>{if(!finished){reason+=' · 到时使用已有结果';complete();}},Math.max(1,deadline-(Date.now()-started)));
     pending.forEach(job=>job(()=>{if (--left===0) complete();}));
   }
   try { run(); } catch (_) { done(); }
