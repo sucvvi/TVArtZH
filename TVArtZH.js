@@ -160,7 +160,7 @@
   const titleCacheKey='@verifiedOfficialTitle';
   const safeArtKeys=['titleTreatment','titleLogo','titleArt','contentLogo','keyArtLogo','logo','coverArt','coverArt16X9','keyArt','poster','hero','background','shelfImage','artwork','tileArt'];
   const urlProps=['url','urlTemplate','templateUrl','template','src'];
-  const blockedArtKey=/background|poster|coverart|landscape|portrait|motion|avatar|badge|still|cast|video|brand|channel|provider|related|recommend|episode|textless|playable|trailer|assets|rights/i;
+  const blockedArtKey=/background|backdrop|poster|cover|banner|hero|landscape|portrait|motion|avatar|badge|still|cast|video|brand|channel|provider|related|recommend|episode|textless|playable|trailer|assets|rights/i;
   const pictureObj=o=>!!(o && typeof o==='object' && !Array.isArray(o));
   function exactEnglish(it,value) {
     const pin=verified[it.id];
@@ -217,7 +217,10 @@
         entries.set(prop,{obj,prop,k,kind:'logos',lang:String(media?.locale || media?.language || media?.languageCode || '').toLowerCase(),
           ratio:Number.isFinite(r) && r>0 ? r : (art ? pin.englishRatio : 0),webOwned:true,webExact:art});
         if (art) exact++;
-        if (art || titleSlot({k,kind:'logos'})) detected.add(category+':'+(safeArtKeys.includes(k)?k:'其他图键')+'/'+(urlProps.includes(prop)?prop:'直接图片值'));
+        if (art || titleSlot({k,kind:'logos'})) {
+          const label=category==='contentLogo' ? 'contentLogo' : category==='artwork:direct' ? 'artwork' : category+'.'+(safeArtKeys.includes(k)?k:'其他图键');
+          detected.add(label+'.'+(urlProps.includes(prop)?prop:'直接图片值'));
+        }
       }
       function take(container,key,category) {
         const image=container[key];
