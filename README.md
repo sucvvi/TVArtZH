@@ -18,6 +18,10 @@
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+## 与 iRingo TVKit 共用（测试版）
+
+使用 TVKit 的用户可改装 [TVArtZH.TVKit.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/compat/TVArtZH.TVKit.sgmodule)。**保留 TVKit、停用普通 TVArtZH，只加这个共存模块**。两版不是同时启用的。共存版只针对已核验的《MONARCH》详情片名图，不提供普通版的状态卡，也不访问苹果目录或 TMDB。详见[共存说明](compat/README.md)。
+
 ## 验证范围
 
 **0.1.2 Beta**。已验证 [《君主計畫》台湾公开详情](https://tv.apple.com/tw/show/umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew) 的同片中文片名 Logo。只有详情响应里的明确同类片名图位且比例适合时才替换；背景、海报或其他片名不由这条官网路径替换。其它片遇到目录 HTTP 400 会明确给出未核验原因。尚未在 iPhone、Mac Surge 或 Apple TV 盒子上实机验证实际换图；本仓库不分发 Apple 或 TMDB 海报文件。
