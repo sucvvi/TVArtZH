@@ -1,15 +1,15 @@
 #!name=Apple TV 封面定位 · 只读诊断
-#!desc=仅检查 Apple TV 频道的《君主計畫》Must-See Hits 竖版封面位置。不改响应、不请求外部服务。不与 TVKit 同时用于诊断。
-#!version=0.1.0-catalog-locator.1
+#!desc=分开记录 Apple TV 频道首页和翻页，仅定位《君主計畫》Must-See Hits 竖版封面。不改响应、不请求外部服务。不与 TVKit 同时用于诊断。
+#!version=0.1.1-catalog-locator.1
 #!homepage=https://github.com/sucvvi/TVArtZH
 #!requirement=CORE_VERSION>=20
 
 [Script]
-TVArtZH.Catalog.Locator = type=http-response, pattern=^https://uts-api\.itunes\.apple\.com/uts/v3/canvases/Channels/tvs\.sbd\.4000/?(?:\?[^#\r\n]*)?$, requires-body=true, max-size=1048576, timeout=3, script-path=https://raw.githubusercontent.com/sucvvi/TVArtZH/304b86da1d1519f18f48ac30ba1aff2eb8a63c02/compat/card-locator/catalog-locator.v0.1.0.js
-TVArtZH.Catalog.Panel = type=generic, script-path=https://raw.githubusercontent.com/sucvvi/TVArtZH/304b86da1d1519f18f48ac30ba1aff2eb8a63c02/compat/card-locator/catalog-panel.v0.1.0.js, timeout=2
+TVArtZH.Catalog.Locator = type=http-response, pattern=^https://uts-api\.itunes\.apple\.com/uts/v3/canvases/Channels/tvs\.sbd\.4000/?(?:\?[^#\r\n]*)?$, requires-body=true, max-size=1048576, timeout=3, script-path=https://raw.githubusercontent.com/sucvvi/TVArtZH/00dbb4959fae9965278f3df79c83ca862b182000/compat/card-locator/catalog-locator.v0.1.1.js
+TVArtZH.Catalog.Panel = type=generic, script-path=https://raw.githubusercontent.com/sucvvi/TVArtZH/00dbb4959fae9965278f3df79c83ca862b182000/compat/card-locator/catalog-panel.v0.1.1.js, timeout=2
 
 [Panel]
-TVArtZH.Catalog.Diagnostic = title="Apple TV 封面定位 · 0.1.0",content="尚无 Apple TV 频道读取记录。\n打开 Apple TV 标签，再刷新卡片。",style=info,script-name=TVArtZH.Catalog.Panel,update-interval=1
+TVArtZH.Catalog.Diagnostic = title="Apple TV 封面定位 · 0.1.1",content="尚无 Apple TV 频道读取记录。\n打开 Apple TV 标签，再刷新卡片。",style=info,script-name=TVArtZH.Catalog.Panel,update-interval=1
 
 [MITM]
 hostname = %APPEND% uts-api.itunes.apple.com
