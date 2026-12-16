@@ -1,23 +1,29 @@
 # Apple TV：TMDB 参数直填独立测试
 
-在 Surge 加模块链接、填自己的 TMDB 读取令牌即可，不需要下载工具或运行命令。这个实验版是**独立测试**，不是 TVKit 共存版。当前只试《君主計畫》详情内对应的竖版海报，不替换首页海报、标题 Logo 或其他作品。
+在 Surge 安装模块链接、填自己的 TMDB 读取令牌即可，不需要下载工具或运行命令。本版只测试《君主計畫》详情中的指定竖版海报，不替换首页海报、片名 Logo 或其他作品，也不与 TVKit 叠加使用。
 
-## 安装
+## 安装或更新
 
-1. 保留你已有的模块但先停用 **iRingo TVKit** 和其他 TVArtZH 模块（包括共存版）。Surge 对同一响应只执行第一个匹配的脚本；本版即使参数为 `off`，注册的脚本依然可能占用这个位置。
-2. 在 Surge 的模块管理中从 URL 安装 [TVArtZH.TMDB.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/compat/tmdb-params/TVArtZH.TMDB.sgmodule)。
-3. 编辑本模块参数，将 **TMDBToken** 从 `off` 改为个人 TMDB API **Read Access Token** 的原值，不要加 `Bearer`，不用发给维护者。Surge 会保存这个值，可能随配置同步。请勿分享包含参数的配置或截图。
-4. 在已有 Surge HTTPS 正文处理可用的环境中，重新打开 Apple TV App 的《君主計畫》详情。若未出现符合条件的图位，保留原图，不能据此判定 TMDB 不可用。无需新增证书、解密主机或绕过证书限制。
-5. 回退时停用这个模块、重新启用原 TVKit 及原来的共存版即可。若想清除令牌，应先把参数改回 `off` 或移除该模块。仅改 `off` 会停止本脚本联网，但不会移除注册，因此不能代替停用模块。
+- **已经安装参数版**：在 Surge 模块列表直接更新原模块，确认版本是 **0.1.7-tmdb-params.1**；无需新装，不要再次添加同一链接。模块名和 `TMDBToken` 参数名未改；如 Surge 提示，请核对原参数，不要分享令牌。
+- **首次安装**：从 URL 安装 [TVArtZH.TMDB.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/compat/tmdb-params/TVArtZH.TMDB.sgmodule)。在本模块参数中将 **TMDBToken** 从 `off` 改为个人 TMDB API **Read Access Token** 原值，不加 `Bearer`。Surge 会保存参数并可能随配置同步，请勿分享参数截图、配置或令牌。
+- **试用时**：暂时停用 **iRingo TVKit** 和其他 TVArtZH 版本。Surge 对同一 HTTP 响应只执行第一个匹配的脚本；本模块启用但参数为 `off` 时依然注册该脚本。回退时停用这个模块，再重新启用原 TVKit 与原共存版。稳定共存模块和安装地址不变。
 
-[Surge 模块参数](https://manual.nssurge.com/profile/module.html#parameter-tables-mac-5-5-0) · [仅首个匹配响应脚本执行](https://manual.nssurge.com/scripting/overview.html)
+[Surge 模块参数](https://manual.nssurge.com/profile/module.html) · [响应脚本顺序](https://manual.nssurge.com/scripting/overview.html)
+
+## 看诊断面板
+
+1. 更新后重新打开 Apple TV App 的《君主計畫》详情。在 iPhone 的 Surge **策略选择页**找「TMDB 海报诊断 · 0.1.7」，点刷新；Mac 在菜单栏的「面板」子菜单。
+2. 看「最近详情」是否更新。若不会更新，本模块没收到新的匹配详情，或还在使用缓存、其它匹配脚本先运行。先确认只启用了这个测试模块，再退出 Apple TV App 后重进详情。
+3. **只发卡片里显示的状态和时间**，也可以只截这张卡片。不要发令牌、模块参数、请求日志或响应正文。面板只读本地的状态类别、设备时间和可选的 TMDB HTTP 状态码，不联网，也没有令牌。
+4. 「已写入」只表示模块将候选海报地址放入了详情响应，**不代表 App 已接受并显示**。若显示「未看到匹配的竖版图位」，没有发起 TMDB 查询；若提示 TMDB 查找或取图失败，按卡片提示区分鉴权、限流或未找到中文海报。
+
+[Surge 信息面板](https://manual.nssurge.com/tools/panel.html) 在 iOS 上受订阅条件限制；Mac 面板需要 Surge 5.7.5+。面板不可见时，不等于模块的改图功能不可用。
 
 ## 数据和范围
 
-- 同一个已核验的 Apple 作品 ID、详情路由、竖版字段、原图资产以及 2:3 裁切格式全部匹配时，才尝试取 TMDB 中文竖版海报。TMDB 语言标记表示中文但不区分简繁，也不是画面文字人工确认。未找到、无权使用、失败或格式不匹配均不扩大范围。
-- 令牌仅发送给 TMDB 官方 API；不随 Apple 图片或业务请求转发，脚本不写入日志、储存或遥测。正常加载海报时，TMDB CDN 会看到客户端 IP 与请求的图像路径。模块安装与下载脚本所用 GitHub 不接收令牌。
-- 只沿用原模块的 Apple 详情请求主机，不加入 TMDB 解密规则。App **是否显示第三方 CDN 海报仍须真机确认**；若 App 不接受地址或下载失败，图片可能不显示，可以停用模块回退。
-- 不更改播放权限、账户地区、代理策略或 Apple 响应的其它字段。模块参数缺失或设为 `off` 时不发起 TMDB 请求。
+- 仅对已核验的同一作品详情和竖版图位尝试换图。默认参数 `off` 不联网；未匹配或失败时保持原响应。中文语言标记不区分简繁，也不是对画面文字的逐字核对。
+- 只有个人 TMDB 令牌才会出现在 TMDB API 请求的鉴权头中，不向 TMDB 传递 Apple 请求头、凭据、用户日志或响应正文。脚本不记录令牌；本地诊断不保存图像、片名、URL 或账户。GitHub 模块安装和脚本地址不含令牌。
+- 如果 App 加载海报，TMDB CDN 会看到客户端 IP 和图片路径。若 App 不接受地址或下载失败，图片可能不显示；可停用模块 回退。既有 HTTPS 正文处理配置无需加其他主机，不修改账号、地区、代理策略或播放权限。
 
 ## 来源与致谢
 
@@ -25,4 +31,4 @@
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-请遵守 [TMDB 使用与署名要求](https://developer.themoviedb.org/docs/faq)，免费开发者 API 仅限符合条件的非商业使用，商业使用需另获许可。
+请遵守 [TMDB 使用与署名要求](https://developer.themoviedb.org/docs/faq)，符合条件的非商业用法可用开发者 API；商用需另获许可。
