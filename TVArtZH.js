@@ -1,8 +1,8 @@
-// Apple TV 中文封面 0.1.1-beta | Surge iOS / Mac | independent experiment
+// Apple TV 中文封面 0.1.2-beta | Surge iOS / Mac | independent experiment
 // Optional TMDB: This product uses the TMDB API but is not endorsed or certified by TMDB.
 (function () {
   'use strict';
-  const prefix = 'TVArtZH01', ver = '0.1.1 β', started = Date.now();
+  const prefix = 'TVArtZH01', ver = '0.1.2 β', started = Date.now();
   const day = 86400000;
   let finished = false;
   function done(x) { if (!finished) { finished = true; $done(x || {}); } }
@@ -149,7 +149,7 @@
   const verified = {
     'umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew': {
       kind:'show', slug:'%E5%90%9B%E4%B8%BB%E8%A8%88%E7%95%AB%E7%A5%9E%E7%A5%95%E7%B5%84%E7%B9%94%E8%88%87%E6%80%AA%E7%8D%B8%E4%B9%8B%E8%AC%8E',
-      asset:'SASblfltdW4oq8d8w2Rp4w', english:'2Pvq9Q1gy7cxOpfXK1_8Ew', width:432, height:162, ratio:390/162
+      asset:'SASblfltdW4oq8d8w2Rp4w', english:'2Pvq9Q1gy7cxOpfXK1_8Ew', englishRatio:432/104, width:432, height:162, ratio:390/162
     }
   };
   const detail=/^(shows|movies)\/(umc\.cmc\.[A-Za-z0-9_-]+)$/.exec(path);
@@ -157,13 +157,104 @@
   const knownPage=detail && verified[detail[2]]?.kind===webKind;
   const deadline=knownPage ? 4200 : 2600;
   const titleSlot=f=>f.kind==='logos' && /^(?:(?:show|movie|series|content|product))?(?:title(?:treatment|logo|art)|keyartlogo)$/i.test(f.k);
-  function publicSlot(it,f) {
-    if (!titleSlot(f)) return false;
-    if (!isZH(f.lang)) return true;
-    // Locale in the request can say Chinese even when this exact CDN asset is the verified English logo.
+  const titleCacheKey='@verifiedOfficialTitle';
+  const safeArtKeys=['titleTreatment','titleLogo','titleArt','contentLogo','keyArtLogo','logo','coverArt','coverArt16X9','keyArt','poster','hero','background','shelfImage','artwork','tileArt'];
+  const urlProps=['url','urlTemplate','templateUrl','template','src'];
+  const blockedArtKey=/background|poster|coverart|landscape|portrait|motion|avatar|badge|still|cast|video|brand|channel|provider|related|recommend|episode|textless|playable|trailer|assets|rights/i;
+  const pictureObj=o=>!!(o && typeof o==='object' && !Array.isArray(o));
+  function exactEnglish(it,value) {
     const pin=verified[it.id];
-    const asset=String(f.obj[f.prop]).match(/^https:\/\/is[0-9]{1,2}-ssl\.mzstatic\.com\/image\/thumb\/([A-Za-z0-9_-]+)\//);
+    const asset=typeof value==='string' && value.match(/^https:\/\/is[0-9]{1,2}-ssl\.mzstatic\.com\/image\/thumb\/([A-Za-z0-9_-]+)\/(?:\{w\}x\{h\}|\d{2,4}x\d{2,4})(?:\{c\}|bb|bf)?\.(?:\{f\}|png|webp)$/);
     return !!(pin && asset && asset[1]===pin.english);
+  }
+  function exactChinese(it,value) {
+    const pin=verified[it.id];
+    const asset=typeof value==='string' && value.match(/^https:\/\/is[0-9]{1,2}-ssl\.mzstatic\.com\/image\/thumb\/([A-Za-z0-9_-]+)\/(\d{2,4})x(\d{2,4})\.png$/);
+    return !!(pin && asset && asset[1]===pin.asset && +asset[2]===pin.width && +asset[3]===pin.height);
+  }
+  function publicSlot(it,f) {
+    return knownPage && detail[2]===it.id && !!f.webOwned &&
+      (f.webExact || titleSlot(f) && !isZH(f.lang));
+  }
+  function webArt(rec,f) {
+    return rec && rec.until>now && rec.art && ((f.webExact && rec.art[titleCacheKey]) || rec.art[f.k]);
+  }
+  // Never search arbitrary parts of the reply for the logo. Only top-level primary detail objects,
+  // explicit same-title hero lockups and their image-valued fields carry ownership here.
+  function bindDetailArt(doc,index) {
+    if (!knownPage || mode==='learn' || !pictureObj(doc)) return '';
+    const id=detail[2], pin=verified[id], owned=new Map(), detected=new Set();
+    let unknown=0, blocks=0, exact=0;
+    const rows=[doc,doc.data,doc.content,doc.detail,doc.show];
+    if (pictureObj(doc.data)) rows.push(doc.data.content,doc.data.show,doc.data.detail,doc.data.hero,doc.data.item,doc.data.canvas,doc.data[id],doc.data.content?.[id],doc.data.contents?.[id]);
+    for (const group of [doc.data?.shelves,doc.data?.canvas?.shelves]) {
+      if (!Array.isArray(group)) continue;
+      for (const shelf of group.slice(0,12)) {
+        if (!pictureObj(shelf) || !/^(?:SuperheroLockup|SuperheroShelf|HeroLockup|HeroShelf)$/i.test(String(shelf.itemKind || shelf.$type || '')) ||
+          !Array.isArray(shelf.items) || shelf.items.length!==1) continue;
+        const hero=shelf.items[0];
+        if (hero && /^(?:SuperheroLockup|HeroLockup)$/i.test(String(hero.$kind||hero.kind||''))) rows.push(hero);
+      }
+    }
+    const seen=new Set();
+    const scanOwner=(node)=>{
+      if (!pictureObj(node) || seen.has(node)) return;
+      seen.add(node);
+      const ids=[node.id,node.contentId,node.canonicalId,node.umcId,node.appleTVId,node.showId,node.movieId,node.content?.id,node.content?.contentId].filter(isID);
+      if (ids.some(x=>x!==id) || /episode|person|channel|sport|brand|trailer|related|recommend/i.test(String(node.type || node.contentType || ''))) return;
+      if (node.images || node.artwork || node.contentLogo) blocks++;
+      function add(obj,prop,k,category,media) {
+        const value=obj[prop];
+        const art=exactEnglish({id},value);
+        if (!art && (!ids.includes(id) || !titleSlot({k,kind:'logos'}))) return;
+        if (!appleURL(value)) return;
+        // New unknown slot names and the explicit sibling only participate with the verified English asset.
+        if (!art && (category==='contentLogo' || category==='artwork:direct')) return;
+        const width=Number(media?.width),height=Number(media?.height),r=width/height;
+        let entries=owned.get(obj);
+        if (!entries) { entries=new Map(); owned.set(obj,entries); }
+        if (entries.has(prop)) return;
+        entries.set(prop,{obj,prop,k,kind:'logos',lang:String(media?.locale || media?.language || media?.languageCode || '').toLowerCase(),
+          ratio:Number.isFinite(r) && r>0 ? r : (art ? pin.englishRatio : 0),webOwned:true,webExact:art});
+        if (art) exact++;
+        if (art || titleSlot({k,kind:'logos'})) detected.add(category+':'+(safeArtKeys.includes(k)?k:'其他图键')+'/'+(urlProps.includes(prop)?prop:'直接图片值'));
+      }
+      function take(container,key,category) {
+        const image=container[key];
+        if (typeof image==='string') add(container,key,key,category,null);
+        else if (pictureObj(image)) {
+          const mediaID=[image.id,image.contentId,image.canonicalId].filter(isID);
+          if (mediaID.some(x=>x!==id)) return;
+          const prop=urlProps.find(p=>exactEnglish({id},image[p])) || urlProps.find(p=>appleURL(image[p]));
+          if (prop) add(image,prop,key,category,image);
+        }
+      }
+      if(Object.prototype.hasOwnProperty.call(node,'contentLogo')) take(node,'contentLogo','contentLogo');
+      for (const name of ['images','artwork']) {
+        const map=node[name];
+        if (!pictureObj(map)) continue;
+        if (name==='artwork' && urlProps.some(p=>exactEnglish({id},map[p]))) take(node,'artwork','artwork:direct');
+        for (const key of Object.keys(map).slice(0,80)) {
+          if (!/^[A-Za-z][A-Za-z0-9_-]{0,55}$/.test(key) || blockedArtKey.test(key)) continue;
+          if (!safeArtKeys.includes(key)) unknown++;
+          take(map,key,name);
+        }
+      }
+    };
+    rows.forEach(scanOwner);
+    const fields=Array.from(owned.values()).flatMap(group=>Array.from(group.values()));
+    if (fields.length) {
+      const item=index.get(id) || {id,type:'',title:'',y:'',cn:false,fields:[]};
+      for (const f of fields) {
+        const prior=item.fields.find(x=>x.obj===f.obj && x.prop===f.prop);
+        if (prior) Object.assign(prior,f);
+        else item.fields.push(f);
+      }
+      index.set(id,item);
+    }
+    const fieldNames=Array.from(detected).slice(0,5);
+    return fieldNames.length ? '片名图来源 '+fieldNames.join('、')+'（已核验英文素材 '+exact+'）'
+      : '片名图诊断：主体图块 '+blocks+'，其他图键 '+unknown+'，未匹配已核验英文素材';
   }
   function publicURL(value, kind, id, needsSlug) {
     if (typeof value!=='string' || value.length>700) return false;
@@ -205,14 +296,13 @@
       if (htmlAttr(source,'type')!=='image/png') continue;
       for (const src of htmlAttr(source,'srcset').split(',')) {
         const value=src.trim().split(/\s+/)[0];
-        const asset=value.match(/^https:\/\/is[0-9]{1,2}-ssl\.mzstatic\.com\/image\/thumb\/([A-Za-z0-9_-]{6,128})\/(\d{2,4})x(\d{2,4})\.png$/);
-        if (asset && asset[1]===pin.asset && +asset[2]===pin.width && +asset[3]===pin.height) candidates.add(value);
+        if (exactChinese(item,value)) candidates.add(value);
       }
     }
     if (candidates.size!==1) return {reason:'苹果官网片名图已变更或缺失，保留原图'};
     const art={}, u=candidates.values().next().value;
     for (const f of item.fields) {
-      if (publicSlot(item,f) && (!f.ratio || Math.abs(pin.ratio/f.ratio-1)<0.45)) art[f.k]={u,r:pin.ratio,p:true};
+      if (publicSlot(item,f) && (!f.ratio || Math.abs(pin.ratio/f.ratio-1)<0.45)) art[f.webExact ? titleCacheKey : f.k]={u,r:pin.ratio,p:true};
     }
     return Object.keys(art).length ? {art,reason:'苹果官网：已核验同片中文片名图'}
       : {reason:'苹果官网有中文片名图，但当前图位或比例不符，保留原图'};
@@ -327,15 +417,15 @@
       const rec=db[it.id];
       if (!rec) continue;
       for(const f of it.fields) {
-        const a=rec.until>now && rec.art && rec.art[f.k];
+        const a=webArt(rec,f);
         if ((isZH(f.lang) && !(a && a.p && publicSlot(it,f))) || (edits.has(f.obj) && edits.get(f.obj).has(f.prop))) continue;
         const orig = f.obj[f.prop];
         const b=token && rec.tmUntil>now && rec.tm && rec.tm[f.kind];
         const ok=(x,tol)=>x && (!x.r || !f.ratio || Math.abs(x.r/f.ratio-1)<tol);
         const tol = f.kind==='logos' ? 0.55 : 0.17;
-        const isTM = !isZH(f.lang) && ok(b,tol) && tmURL(b.u);
-        const appleOK=ok(a,tol) && appleURL(a.u) && (!a.p || titleSlot(f) && verified[it.id] && a.u.includes('/'+verified[it.id].asset+'/'));
-        const u=isTM?b.u : appleOK ? a.u : '';
+        const isTM = !f.webExact && !isZH(f.lang) && ok(b,tol) && tmURL(b.u);
+        const appleOK=ok(a,tol) && appleURL(a.u) && (!a.p || publicSlot(it,f) && exactChinese(it,a.u));
+        const u=isTM?b.u : appleOK && (!f.webExact || a.p) ? a.u : '';
         if (!u || u===orig) continue;
         if (!edits.has(f.obj)) edits.set(f.obj,new Map());
         edits.get(f.obj).set(f.prop,{orig,u}); n++; if (isTM) tn++;
@@ -350,8 +440,12 @@
     let doc;
     try { doc=JSON.parse($response.body); } catch (_) { report('未识别 JSON，已保留原内容'); return done(); }
     const result=scan(doc), index=result.index;
-    if (opt.debug==='1') console.log('[TVArtZH] images 字段 '+Array.from(result.keys).join(','));
-    if (!index.size) { report(opt.debug==='1'?'未识别图位 · 字段 '+result.keys.size:'未识别图位 · 可开 debug'); return done(); }
+    const diag=bindDetailArt(doc,index);
+    if (opt.debug==='1' && !diag) {
+      const names=Array.from(result.keys).filter(k=>safeArtKeys.includes(k));
+      console.log('[TVArtZH] 图位字段 '+names.join(',')+'；其他字段 '+(result.keys.size-names.length));
+    }
+    if (!index.size) { report(diag || (opt.debug==='1'?'未识别图位 · 字段 '+result.keys.size:'未识别图位 · 可开 debug')); return done(); }
     if (mode==='learn') {
       const arts=collect(index);
       for (const id of Object.keys(arts)) put(id,arts[id],false);
@@ -364,7 +458,7 @@
         store();
         const {n,tn,edits}=apply(index);
         const output=n ? {body:patch($response.body,doc,edits,n)} : {};
-        const note='识别 '+index.size+' 部 · 替换 '+n+' 图位'+(tn?'（TMDB '+tn+'）':'')+'\n'+reason+tmState;
+        const note='识别 '+index.size+' 部 · 替换 '+n+' 图位'+(tn?'（TMDB '+tn+'）':'')+'\n'+reason+tmState+(diag?'\n'+diag:'');
         report(note,n);
         done(output);
       } catch (_) { report("处理失败，保留原内容"); done(); }
@@ -397,10 +491,10 @@
     }
     if (siteEnabled) {
       const rec=db[owner.id];
-      const cached=rec && rec.until>now && rec.art && owner.fields.some(f=>titleSlot(f) && rec.art[f.k] && rec.art[f.k].p);
+      const cached=rec && rec.until>now && rec.art && owner.fields.some(f=>publicSlot(owner,f) && webArt(rec,f)?.p);
       if (!cached) pending.push(lookupWeb);
     }
-    if (!siteEnabled && needed && !recent && !(param('sf',/^\d{6}$/,'')==='143470' && /^zh-Hant/.test(param('locale',/^[a-zA-Z_-]+$/,'')))) {
+    if (!knownPage && needed && !recent && !(param('sf',/^\d{6}$/,'')==='143470' && /^zh-Hant/.test(param('locale',/^[a-zA-Z_-]+$/,'')))) {
       reason='苹果目录等待中';
       pending.push(next=>fetchJSON(catalog,{'Accept':'application/json','Accept-Language':'zh-TW,zh;q=0.9'},(data,state)=>{
         try {
