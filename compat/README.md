@@ -1,14 +1,36 @@
-# TVArtZH × TVKit 共存测试
+# TVArtZH × TVKit 共存版 0.1.3-compat
 
 [Surge 模块下载](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/compat/TVArtZH.TVKit.sgmodule)
 
-1. 保留并启用现有的 [NSRingo / iRingo TVKit](https://nsringo.github.io/guide/apple-tv.html)，停用原来的「Apple TV 中文封面」普通模块。
-2. 在 Surge 的「模块 → 从 URL 安装」添加「Apple TV 中文片名图 · TVKit 共存测试」。无需更改 TVKit 设置，也不需要密钥。
-3. 重新打开《MONARCH》详情页，确认确实拉了新详情，再对比顶部片名 Logo。此版本没有普通版的状态卡；看实际图和 Surge 最近请求即可。回退时停用共存模块即可，TVKit 仍保留。
+- 已装共存版：在 Surge 模块列表中更新，不用重装。
+- 首次使用：保留 [iRingo TVKit](https://nsringo.github.io/guide/apple-tv.html)，停用普通版 TVArtZH，从 URL 安装共存版。
+- 更新后重新进入 Apple TV 的剧集详情，查看顶部片名图。回退可停用共存模块，不影响 TVKit。
 
-## 范围与限制
+## 官方繁中片名图
 
-- 只对《MONARCH》这部剧的详情响应关联的已核实 Apple 原版英文标题 Logo 做精确替换，使用苹果官方台湾页确有繁中内容的 Logo。不会替换背景、海报、其他影片、简介和播放字段。
-- Surge 的 [Body Rewrite](https://manual.nssurge.com/http/body-rewrite.html#interaction-with-scripts) 会先于响应脚本处理；TVKit 仍按自己的方式工作。共存模块没有 JS，没有额外的目录/TMDB 查询，不包含 TVKit 代码，不新增 MITM 主机，不修改账号、代理策略或播放权限。依赖 TVKit 已有的 HTTPS 解密设置。
-- 需要 Surge iOS 5.10.0+ 或 macOS 5.6.0+。iOS 超过 1 MB、macOS 超过 10 MB 的响应不被改写。若 Apple 换了原图地址、字段或数据格式，模块会保留原图。
-- 已用公开素材和离线样例核对；当前未在 Surge 真机确认两者合用后的界面与图片表现。未打包 Apple 海报或 Logo 原图。
+| 剧集 | Apple TV 台湾详情 |
+| --- | --- |
+| Monarch: Legacy of Monsters | [君主計畫](https://tv.apple.com/tw/show/umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew) |
+| Hijack | [劫持驚魂錄](https://tv.apple.com/tw/show/umc.cmc.1dg08zn0g3zx52hs8npoj5qe3) |
+| Severance | [人生切割術](https://tv.apple.com/tw/show/umc.cmc.1srk2goyh2q2zdxcx605w8vtx) |
+| The Studio | [片廠風雲](https://tv.apple.com/tw/show/umc.cmc.7518algxc4lsoobtsx30dqb52) |
+| Slow Horses | [外放特務組](https://tv.apple.com/tw/show/umc.cmc.2szz3fdt71tl1ulnbp8utgq5o) |
+
+这只处理详情页顶部的片名 Logo，不改海报、背景、片库和播放权限。只有在同一部剧的详情响应中发现已核验的原图地址和片名字段才替换，否则保留原图。不向 Apple 目录接口或 TMDB 发请求，也不添加脚本、代理规则或 HTTPS 解密主机。
+
+## Surge 信息面板
+
+面板「中文片名图 · TVKit 共存」显示完整版本号和已核验支持的片目，在 [iOS 的策略选择页或 Mac 菜单栏的面板子菜单](https://manual.nssurge.com/tools/panel.html)查看。它不读取请求记录，不能报告实际命中；以 Apple TV 详情页显示为准。iOS 的面板显示受 Surge 订阅状态限制，Mac 面板需要 Surge 5.7.5+。
+
+[Body Rewrite](https://manual.nssurge.com/http/body-rewrite.html#interaction-with-scripts) 先于 TVKit 的响应脚本运行，依赖现有 TVKit 的 HTTPS 解密配置。正文改写至少需要 Surge iOS 5.10.0 或 Mac 5.6.0，iOS 处理上限 1 MB，Mac 10 MB。
+
+旧共存版《君主計畫》已有用户真机反馈；本版新增片目经过官方图源核验和离线共存测试，未在真机上逐片确认。本仓库不打包 Apple 图片或 TVKit 文件。
+
+## 开发和验证
+
+```sh
+node compat/build.cjs --check
+node --test compat/verify.cjs
+```
+
+`compat/catalog.json` 是生成规则和面板的同一数据源。修改后用 `node compat/build.cjs` 重新生成。可通过 `TVKIT_RELEASE_DIR` 指向本地官方 TVKit v4.0.0 Surge 发布文件目录，运行额外的共存测试；测试会校验对应文件哈希。

@@ -20,7 +20,7 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## 与 iRingo TVKit 共用（测试版）
 
-使用 TVKit 的用户可改装 [TVArtZH.TVKit.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/compat/TVArtZH.TVKit.sgmodule)。**保留 TVKit、停用普通 TVArtZH，只加这个共存模块**。两版不是同时启用的。共存版只针对已核验的《MONARCH》详情片名图，不提供普通版的状态卡，也不访问苹果目录或 TMDB。详见[共存说明](compat/README.md)。
+使用 TVKit 的用户可改装 [TVArtZH.TVKit.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/compat/TVArtZH.TVKit.sgmodule)。**保留 TVKit、停用普通 TVArtZH，只加这个共存模块**。两版不是同时启用的。共存版 0.1.3-compat 收录 5 部已核验的 Apple 官方繁中详情片名图，并新增独立 Surge 信息面板。面板仅显示版本和支持范围，不统计实际替换；共存版不查询苹果目录或 TMDB。已安装共存版的用户直接更新，无需新装。详见[共存说明和片目](compat/README.md)。
 
 ## 验证范围
 

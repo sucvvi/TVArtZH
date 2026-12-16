@@ -5,101 +5,112 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
 const test = require('node:test');
-const raw = readFileSync(path.join(__dirname, 'TVArtZH.TVKit.sgmodule'), 'utf8');
-const use = raw.trimEnd().split('\n').find(line=>line.startsWith('http-response ')).split(/\s+/);
-const [kind, requestRule, bodyRule, replacement] = use;
-const request = new RegExp(requestRule);
-const body = new RegExp(bodyRule, 'g');
-const base = 'https://uts-api.itunes.apple.com/uts/v3/shows/';
-const id = 'umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew';
-const detail = base + id;
-const en = '2Pvq9Q1gy7cxOpfXK1_8Ew';
-const zh = 'SASblfltdW4oq8d8w2Rp4w';
-const format = '{w}x{h}.{f}';
-const asset = (id, f=format, root='https://is1-ssl.mzstatic.com')=>root+'/image/thumb/'+id+'/'+f;
-const rewrite = (url, text)=>request.test(url)?text.replace(body, replacement):text;
+const {generate} = require('./build.cjs');
+const catalog = require('./catalog.json');
+const raw = readFileSync(path.join(__dirname,'TVArtZH.TVKit.sgmodule'),'utf8');
+const rules = raw.trimEnd().split('\n').filter(line=>line.startsWith('http-response '))
+  .map(x=>x.split(/\s+/)).map(([kind, request, match, replacement, ...extra])=>({
+    kind, request: new RegExp(request), body:new RegExp(match,'g'), replacement, extra
+  }));
+const officialHost = 'https://uts-api.itunes.apple.com/';
+const entry = row => officialHost+'uts/v3/'+(row.type==='show'?'shows/':'movies/')+row.id;
+const channel = officialHost+'uts/v3/canvases/Channels/tvs.sbd.4000';
+const asset = (id,suffix='{w}x{h}.{f}',host='https://is1-ssl.mzstatic.com')=>host+'/image/thumb/'+id+'/'+suffix;
+const rewrite = (url,input) => rules.reduce((txt,rule)=>
+  rule.request.test(url) ? txt.replace(rule.body,rule.replacement) : txt,input);
+const first = catalog.titles[0];
+const en = first.originalAsset;
+const zh = first.localizedAsset;
 
-test('module has one response-only rule, four tokens, and no privileges or scripts',()=>{
-  assert.equal(kind, 'http-response');
-  assert.equal(use.length,4);
-  assert.deepEqual(raw.match(/^\[.*\]$/gm), ['[Body Rewrite]']);
-  assert.equal(raw.match(/^http-response /gm).length,1);
+test('actual installer is reproducible, response-only and has an honest static panel',()=>{
+  assert.equal(raw,generate(catalog));
+  assert.equal(rules.length,catalog.titles.length);
+  for (const rule of rules){assert.equal(rule.kind,'http-response');assert.equal(rule.extra.length,0)}
+  assert.deepEqual(raw.match(/^\[.*\]$/gm),['[Body Rewrite]','[Panel]']);
   assert.match(raw,/^#!requirement=CORE_VERSION>=20$/m);
-  assert(!/script-path|http-request|%APPEND%|%INSERT%|\[MITM\]/.test(raw));
+  assert(!/script-path|http-request|script-name|%APPEND%|%INSERT%|\[MITM\]/.test(raw));
+  const panel = raw.split('\n').find(x=>x.startsWith('TVArtZH.Compat = '));
+  assert(panel.includes('已核验支持：'+catalog.titles.length+' 部（仅详情片名图）'));
+  assert(panel.includes('本面板不记录实际命中'));
+  assert(panel.includes('是否替换：以 Apple TV 详情页为准'));
+  assert(panel.includes('style=info'));
+  assert(panel.includes('\\n'));
+  for (const row of catalog.titles.slice(0,6)) assert(panel.includes(row.title));
 });
 
-test('exact route accepts absent or normal query and optional trailing slash',()=>{
-  for (const url of [detail, detail+'/',detail+'?locale=zh-Hans-SG',detail+'/?pfm=iphone&sf=143464',detail+'?']) assert(request.test(url),url);
-  for (const url of [base+'umc.cmc.other123', detail+'x',detail+'/episodes',detail+'#one',detail+'?a=b#c',
-    detail+'\nx',detail+'\n',detail.replace('v3','v2'),detail.replace('shows','movies'),
-    detail.replace('https:','http:'),detail.replace('apple.com','apple.com.invalid'),
-    detail.replace('apple.com','apple.com:443'),detail.replace('apple.com','apple.com@fake.test'),
-    'https://uts-api.itunes.apple.com/uts/v3/canvases/Channels/tvs.sbd.4000',
-    'https://uts-api.itunes.apple.com/uts/v3/canvases/Roots/watchNow',
-    'https://uts-api.itunes.apple.com/uts/v3/shelves/uts.col.UpNext']){
-    assert(!request.test(url),JSON.stringify(url));
-    const txt=JSON.stringify({contentLogo:asset(en)});
-    assert.equal(rewrite(url,txt),txt);
+test('each production rule only replaces its own show/movie ID and exact source asset',()=>{
+  const missing={type:'show',id:'umc.cmc.unknownsynthetic12345678'};
+  for (const row of catalog.titles){
+    const msg='{"data":{"contentLogo":{"width":2000,"height":300,"template":"'+asset(row.originalAsset)+
+      '"},"poster":"'+asset('unchanged')+'"},"serial":18446744073709551615}';
+    for (const target of [...catalog.titles,missing]){
+      const url=entry(target);
+      const expected=target.id===row.id ? msg.replace(row.originalAsset,row.localizedAsset) : msg;
+      for (const ordinary of [url,url+'/',url+'?pfm=iphone&locale=zh-Hans-SG',url+'/?sf=143464',url+'?']){
+        assert.equal(rewrite(ordinary,msg),expected,ordinary);
+      }
+      for (const wrong of [channel,officialHost+'uts/v3/canvases/Roots/watchNow',
+        officialHost+'uts/v3/shelves/uts.col.UpNext',url+'/episodes',url+'x',
+        url+'#fragment',url+'?sf=143464#fragment',url.replace('https:','http:'),
+        url.replace('apple.com','apple.com.bad.example'),url.replace('apple.com','apple.com:443'),
+        url.replace('apple.com','apple.com@ex.invalid'),url.replace('/v3/','/v2/'),
+        url.replace('/shows/','/episodes/').replace('/movies/','/episodes/'),
+        url.replace('/shows/',target.type==='show'?'/movies/':'/shows/').replace('/movies/',target.type==='show'?'/movies/':'/shows/')]){
+        assert.equal(rewrite(wrong,msg),msg,wrong);
+      }
+    }
   }
 });
 
-test('realistic Apple title template, scalar metadata, whitespace, exact byte change',()=>{
-  const payload=`{
- "data": {
-  "content": {
-   "id": "${id}",
-   "contentLogo": {
-    "description": "scoped field",
-    "isKeyArt": true, "version": null, "aspectRatio": 4.142, "released": -1e3,
-    "width": 4954, "height": 1196, "template": "${asset(en)}"
-   },
-   "images": {"coverArt": {"template": "${asset('other')}" }},
-   "media": {"id": 18446744073709551615,"url":"https://example.invalid/leave"}
-  }
- }
-}`;
-  assert.equal(rewrite(detail,payload),payload.replace(en,zh));
-});
-
-test('allows direct logo values/object URL keys; preserves suffix',()=>{
-  for(const name of ['contentLogo','titleTreatment','titleLogo','titleArt','keyArtLogo','showTitleTreatment','movieTitleLogo'])
-    for(const suffix of [format,'{w}x{h}{c}.{f}','216x81.png','432x162.webp','432x162bb.png','{w}x{h}bb.{f}']){
-      for(const obj of [{[name]:asset(en,suffix)},{[name]:{url:asset(en,suffix)}},{[name]:{template:asset(en,suffix)}},
+test('bounded metadata and direct title fields preserve raw JSON, suffix and slash spelling',()=>{
+  const clip='{"data":{"contentLogo":{"description":"a \\u0022quote","isKeyArt":true,'+
+    '"version":null,"aspectRatio":4.142,"released":-1e3,"width":4954,"height":1196,'+
+    '"template":"'+asset(en).replaceAll('/','\\/')+'"},' +
+    '"media":{"id":18446744073709551615}}}';
+  assert.equal(rewrite(entry(first),clip),clip.replace(en,zh));
+  for (const name of ['contentLogo','titleTreatment','titleLogo','titleArt','keyArtLogo','showTitleTreatment','movieTitleLogo'])
+    for (const suffix of ['{w}x{h}.{f}','{w}x{h}{c}.{f}','216x81.png','432x162.webp','432x162bb.png','{w}x{h}bb.{f}']){
+      for (const object of [{[name]:asset(en,suffix)},{[name]:{url:asset(en,suffix)}},{[name]:{template:asset(en,suffix)}},
         {[name]:{urlTemplate:asset(en,suffix)}},{[name]:{templateUrl:asset(en,suffix)}},{[name]:{src:asset(en,suffix)}}]){
-        const txt=JSON.stringify({data:obj});
-        const out=rewrite(detail,txt);
-        assert.equal(out,txt.replace(en,zh));
-        assert.deepEqual(JSON.parse(out),JSON.parse(txt.replace(en,zh)));
+        const message=JSON.stringify({data:object},null,2);
+        assert.equal(rewrite(entry(first),message),message.replace(en,zh));
       }
     }
 });
 
-test('keeps JSON-slash escape spelling and never normalizes raw integer tokens',()=>{
-  const txt=`{"serial":900719925474099194,"titleTreatment":{"template":"${asset(en).replaceAll('/','\\/')}"},"other":"a\\n"}`;
-  assert.equal(rewrite(detail,txt),txt.replace(en,zh));
-  assert.match(rewrite(detail,txt),/900719925474099194/);
-});
-
-test('not a general substring replacement, leaves other content and domains unchanged',()=>{
-  for(const obj of [
-    {contentLogo:asset(zh)}, {contentLogo:asset('unverified_english_asset')},{contentLogo:asset(en+'-almost')},
-    {contentLogo:asset(en,format,'https://is1-ssl.mzstatic.com.bad.test')},
-    {contentLogo:asset(en,format,'https://fake.test')}, {contentLogo:asset(en,format,'http://is1-ssl.mzstatic.com')},
-    {contentLogo:asset(en,'432x162.jpg')},{contentLogo:asset(en,'432x162bf.png')},{contentLogo:asset(en,'432x162.png')+'?x=secret'},
-    {contentLogo:asset(en,'432x162.png')+'#frag'},
+test('unrecognized title assets, fields, suffixes and unrelated links stay unchanged',()=>{
+  for (const obj of [
+    {contentLogo:asset(zh)}, {contentLogo:asset('unverified_english_asset')}, {contentLogo:asset(en+'-almost')},
+    {contentLogo:asset(en,'432x162.png','https://is1-ssl.mzstatic.com.bad.test')},
+    {contentLogo:asset(en,'432x162.png','https://fake.test')}, {contentLogo:asset(en,'432x162.png','http://is1-ssl.mzstatic.com')},
+    {contentLogo:asset(en,'432x162.jpg')},{contentLogo:asset(en,'432x162bf.png')},
+    {contentLogo:asset(en,'432x162.png')+'?x=secret'},{contentLogo:asset(en,'432x162.png')+'#frag'},
     {title:asset(en)}, {description:'See '+asset(en)}, {video:{url:asset(en)}},
     {description:JSON.stringify({contentLogo:asset(en)})},
     {poster:asset(en)}, {poster:{url:asset(en)}}, {background:{url:asset(en)}},
     {contentLogo:[{url:asset(en)}]}, {contentLogo:{image:{url:asset(en)}}},
     {contentLogo:{meta:{irrelevant:true},url:asset(en)}},
     {contentLogo:{meta:'one'},provider:{url:asset(en)}}, {secondary:{titleArt:asset('another')}},
-    {contentLogo:{rights:'unchanged', href:asset(en)}}]){
-      const txt=JSON.stringify(obj);
-      assert.equal(rewrite(detail,txt),txt,txt);
+    {contentLogo:{rights:'unchanged',href:asset(en)}}]){
+      const msg=JSON.stringify(obj);
+      assert.equal(rewrite(entry(first),msg),msg,msg);
   }
 });
 
-test('publication input is the actual pinned, official TVKit artifact (optional)', {skip:!process.env.TVKIT_RELEASE_DIR}, async()=>{
+test('catalog supplies data only, refuses injection, repeated IDs and asset cascades',()=>{
+  function reject(...titles){assert.throws(()=>generate({version:catalog.version,titles}),TypeError)}
+  const other={...first,id:'umc.cmc.unknownsynthetic12345678'};
+  reject({...first,title:'x\n[MITM]'});
+  reject({...first,id:first.id+'/?x'});
+  reject({...first,type:'episodes'});
+  reject({...first,originalAsset:'https://example.net'});
+  reject({...first,localizedAsset:first.originalAsset});
+  reject(first,other);
+  reject(first,{...other,originalAsset:first.localizedAsset,localizedAsset:'AAAAAAAAAAAAAAAAAAAAAA'});
+  assert.throws(()=>generate({...catalog,version:'0.1.3\n[Rule]'}),TypeError);
+});
+
+test('actual upstream artifact: rewritten detail passes through unchanged TVKit script (optional)', {skip:!process.env.TVKIT_RELEASE_DIR}, async()=>{
   const root=process.env.TVKIT_RELEASE_DIR;
   const module=readFileSync(path.join(root,'iRingo.TVKit.sgmodule'));
   const official=readFileSync(path.join(root,'response.bundle.js'));
@@ -110,25 +121,30 @@ test('publication input is the actual pinned, official TVKit artifact (optional)
   const args='ThirdParty="false"&isWorkaroundSSLPinning="false"&Locale.Default="AUTO"&Storage="Argument"&LogLevel="OFF"';
   const exec=(url,text)=>new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('TVKit callback not observed')),1000);
+    let calls=0;
     try {
       vm.runInNewContext(official.toString(),{
         $environment:{'surge-version':'6.0.0','surge-build':'9999'},$script:{startTime:Date.now()/1000},
-        $argument:args,$request:{url,method:'GET',headers:{}},$response:{body:text,status:200,headers:{'Content-Type':'application/json'}},
+        $argument:args,$request:{url,method:'GET',headers:{}},
+        $response:{body:text,status:200,headers:{'Content-Type':'application/json'}},
         $persistentStore:{read(){return null},write(){return true}},
-        $httpClient:{get(){throw Error('unexpected network')},post(){throw Error('unexpected network')}},
+        $httpClient:{get(){calls++;throw Error('unexpected network')},post(){calls++;throw Error('unexpected network')}},
         console:{log(){},info(){},warn(){},error(){}},
-        $done(out){clearTimeout(timer);resolve(out)}
+        $done(out){clearTimeout(timer);if(calls) reject(Error('unexpected network attempt'));else resolve(out)}
       },{filename:'official-TVKit-response-v4.0.0.js',timeout:1000});
     } catch (error) {clearTimeout(timer);reject(error)}
   });
-  const doc={data:{content:{id,contentLogo:{width:4954,height:1196,template:asset(en)},images:{poster:asset('unchanged')}}}};
-  const txt=JSON.stringify(doc);
-  const input=rewrite(detail+'?locale=zh-Hans-SG',txt);
-  const result=(await exec(detail+'?locale=zh-Hans-SG',input)).body;
-  const baseline=(await exec(detail+'?locale=zh-Hans-SG',txt)).body;
-  assert.notEqual(input,txt);
-  assert.equal(result,baseline.replace(en,zh));
-  assert.deepEqual(JSON.parse(result).data.content.images,doc.data.content.images);
-  for(const url of [base+'umc.cmc.unverified', 'https://uts-api.itunes.apple.com/uts/v3/canvases/Channels/tvs.sbd.4000'])
-    assert.equal((await exec(url,rewrite(url,txt))).body,(await exec(url,txt)).body);
+  for (const row of catalog.titles){
+    const url=entry(row)+'?locale=zh-Hans-SG';
+    const msg=JSON.stringify({data:{content:{id:row.id,contentLogo:{width:4954,height:1196,template:asset(row.originalAsset)},
+      images:{poster:asset('unchanged')}}}});
+    const input=rewrite(url,msg);
+    const after=(await exec(url,input)).body;
+    const before=(await exec(url,msg)).body;
+    assert.notEqual(input,msg);
+    assert.equal(after,before.replace(row.originalAsset,row.localizedAsset));
+    assert.deepEqual(JSON.parse(after).data.content.images,JSON.parse(before).data.content.images);
+    for (const wrong of [officialHost+'uts/v3/shows/umc.cmc.unverified',channel])
+      assert.equal((await exec(wrong,rewrite(wrong,msg))).body,(await exec(wrong,msg)).body);
+  }
 });

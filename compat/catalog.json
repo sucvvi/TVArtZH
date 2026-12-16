@@ -1,0 +1,40 @@
+{
+  "version": "0.1.3-compat",
+  "titles": [
+    {
+      "title": "君主計畫",
+      "type": "show",
+      "id": "umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew",
+      "originalAsset": "2Pvq9Q1gy7cxOpfXK1_8Ew",
+      "localizedAsset": "SASblfltdW4oq8d8w2Rp4w"
+    },
+    {
+      "title": "劫持驚魂錄",
+      "type": "show",
+      "id": "umc.cmc.1dg08zn0g3zx52hs8npoj5qe3",
+      "originalAsset": "5hSLmiaBKPfXrtjUJ6GHTQ",
+      "localizedAsset": "9-Din2ocb6CdJvadZpX2Ag"
+    },
+    {
+      "title": "人生切割術",
+      "type": "show",
+      "id": "umc.cmc.1srk2goyh2q2zdxcx605w8vtx",
+      "originalAsset": "l9HZvLGoIYC_wGWFjIniIA",
+      "localizedAsset": "MQKsFd7A4EW1-_2voUvmBA"
+    },
+    {
+      "title": "片廠風雲",
+      "type": "show",
+      "id": "umc.cmc.7518algxc4lsoobtsx30dqb52",
+      "originalAsset": "zN89OCcVdgPk0r8fPqoAzw",
+      "localizedAsset": "ULt58w1pRcS7FtNVcHCN1g"
+    },
+    {
+      "title": "外放特務組",
+      "type": "show",
+      "id": "umc.cmc.2szz3fdt71tl1ulnbp8utgq5o",
+      "originalAsset": "EJSCPD6sWV9Ib13RNrmy2g",
+      "localizedAsset": "C6Z8mycqm0lq6gsVyKIOxg"
+    }
+  ]
+}
