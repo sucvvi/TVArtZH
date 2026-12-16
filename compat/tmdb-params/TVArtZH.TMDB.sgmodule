@@ -1,0 +1,13 @@
+#!name=Apple TV 中文竖版海报 · TMDB 独立测试
+#!desc=仅测试《君主計畫》详情；默认停用 TMDB 查询。请勿与 TVKit 或其他 TVArtZH 模块同时启用。This product uses the TMDB API but is not endorsed or certified by TMDB.
+#!version=0.1.6-tmdb-params.1
+#!homepage=https://github.com/sucvvi/TVArtZH/tree/main/compat/tmdb-params
+#!requirement=CORE_VERSION>=20
+#!arguments=TMDBToken:off
+#!arguments-desc=只填写自己的 TMDB API Read Access Token（不带 Bearer 前缀）。默认 off 不查询。Surge 会在配置中保存该值，可能随配置同步；请勿分享配置、参数截图或令牌。
+
+[Script]
+TVArtZH.TMDB.Portrait = type=http-response, pattern=^https://uts-api\.itunes\.apple\.com/uts/v3/shows/umc\.cmc\.62l8x0ixrhyq3yaqa5y8yo7ew/?(?:\?[^#\r\n]*)?$, requires-body=true, max-size=1048576, timeout=5, script-path=https://raw.githubusercontent.com/sucvvi/TVArtZH/ec56cc5b8a2e620b2db85f3a85ef3a50a2e19d8a/compat/tmdb-params/tmdb-response.v0.1.6.js, argument="{{{TMDBToken}}}"
+
+[MITM]
+hostname = %APPEND% uts-api.itunes.apple.com
