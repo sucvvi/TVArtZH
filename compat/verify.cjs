@@ -63,7 +63,7 @@ test('realistic Apple title template, scalar metadata, whitespace, exact byte ch
 
 test('allows direct logo values/object URL keys; preserves suffix',()=>{
   for(const name of ['contentLogo','titleTreatment','titleLogo','titleArt','keyArtLogo','showTitleTreatment','movieTitleLogo'])
-    for(const suffix of [format,'{w}x{h}{c}.{f}','216x81.png','432x162.webp','800x600bb.webp','432x162bf.png']){
+    for(const suffix of [format,'{w}x{h}{c}.{f}','216x81.png','432x162.webp','432x162bb.png','{w}x{h}bb.{f}']){
       for(const obj of [{[name]:asset(en,suffix)},{[name]:{url:asset(en,suffix)}},{[name]:{template:asset(en,suffix)}},
         {[name]:{urlTemplate:asset(en,suffix)}},{[name]:{templateUrl:asset(en,suffix)}},{[name]:{src:asset(en,suffix)}}]){
         const txt=JSON.stringify({data:obj});
@@ -85,7 +85,7 @@ test('not a general substring replacement, leaves other content and domains unch
     {contentLogo:asset(zh)}, {contentLogo:asset('unverified_english_asset')},{contentLogo:asset(en+'-almost')},
     {contentLogo:asset(en,format,'https://is1-ssl.mzstatic.com.bad.test')},
     {contentLogo:asset(en,format,'https://fake.test')}, {contentLogo:asset(en,format,'http://is1-ssl.mzstatic.com')},
-    {contentLogo:asset(en,'432x162.jpg')},{contentLogo:asset(en,'432x162.png')+'?x=secret'},
+    {contentLogo:asset(en,'432x162.jpg')},{contentLogo:asset(en,'432x162bf.png')},{contentLogo:asset(en,'432x162.png')+'?x=secret'},
     {contentLogo:asset(en,'432x162.png')+'#frag'},
     {title:asset(en)}, {description:'See '+asset(en)}, {video:{url:asset(en)}},
     {description:JSON.stringify({contentLogo:asset(en)})},
