@@ -1,12 +1,12 @@
-#!name=Apple TV 中文封面 0.1.1 β
+#!name=Apple TV 中文封面 0.1.2 β
 #!desc=优先同片同图位的中文素材。详情可核验已验证的官网片名图，不匹配时保留原图。仅处理内容页，可能覆盖 TVKit 在同页的响应脚本。策略页可查看命中情况。
-#!version=0.1.1-beta
+#!version=0.1.2-beta
 #!arguments=mode:auto,TMDBToken:off,debug:0
 #!arguments-desc=mode 可选 auto（查看已核验的官网片名图或尝试苹果台湾目录）、learn（收录当前繁中页）、cache（只用本地记录）、clear（清缓存）。TMDBToken 默认 off，可选个人读取令牌，会随配置同步。debug=1 显示字段名。
 [Script]
 TVArtZH.Art = type=http-response, pattern=^https://uts-api\.itunes\.apple\.com/uts/v3/(?:canvases/(?:[Rr]oots/(?:watchNow|tahoma_watchnow)|[Cc]hannels/tvs\.sbd\.4000)|shelves/[A-Za-z0-9._-]+|(?:shows|movies)/umc\.cmc\.[A-Za-z0-9_-]+)/?(?:\?|$), requires-body=true, max-size=8388608, timeout=6, script-path=TVArtZH.js, argument="mode={{{mode}}}&token={{{TMDBToken}}}&debug={{{debug}}}"
 TVArtZH.Status = type=generic, script-path=TVArtZH.js
 [Panel]
-TVArtZH = title="中文封面 0.1.1 β",content="等待打开 Apple TV",style=info,script-name=TVArtZH.Status,update-interval=15
+TVArtZH = title="中文封面 0.1.2 β",content="等待打开 Apple TV",style=info,script-name=TVArtZH.Status,update-interval=15
 [MITM]
 hostname = %APPEND% uts-api.itunes.apple.com

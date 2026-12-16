@@ -20,7 +20,9 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## 验证范围
 
-**0.1.1 Beta**。已验证 [《君主計畫》台湾公开详情](https://tv.apple.com/tw/show/umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew) 的同片中文片名 Logo。只有详情响应里的明确同类片名图位且比例适合时才替换；背景、海报或其他片名不由这条官网路径替换。其它片遇到目录 HTTP 400 会明确给出未核验原因。尚未在 iPhone、Mac Surge 或 Apple TV 盒子上实机验证实际换图；本仓库不分发 Apple 或 TMDB 海报文件。
+**0.1.2 Beta**。已验证 [《君主計畫》台湾公开详情](https://tv.apple.com/tw/show/umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew) 的同片中文片名 Logo。只有详情响应里的明确同类片名图位且比例适合时才替换；背景、海报或其他片名不由这条官网路径替换。其它片遇到目录 HTTP 400 会明确给出未核验原因。尚未在 iPhone、Mac Surge 或 Apple TV 盒子上实机验证实际换图；本仓库不分发 Apple 或 TMDB 海报文件。
+
+0.1.2 扩展《君主計畫》详情的主体片名图识别：已核验的指定英文图可以从主体 images、artwork 或 contentLogo.template（即使图片语言标签误写为中文）单独替换；不扫描相关影片、动作或播放数据。策略页的「片名图来源」只列固定来源和已知字段，不包含原始 URL、密钥或请求内容。如果没有可确认的主体图位，仍会保留原图并显示原因。
 
 建议使用支持禁用自动 Cookie 和跳转的 [Surge iOS 5.9.0+ / Mac 5.5.0+](https://manual.nssurge.com/scripting/api.html)。所有官网访问仅走公开页面，不发送原请求或凭据；这部已核验详情查询最长等待 4.2 秒，其他页面仍最多 2.6 秒，超时保留未匹配图片。
 

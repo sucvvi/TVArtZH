@@ -134,6 +134,7 @@ const asset='SASblfltdW4oq8d8w2Rp4w';
 const zhLogo='https://is1-ssl.mzstatic.com/image/thumb/'+asset+'/432x162.png';
 const monarchAddress=base+'shows/'+monarch+'?locale=zh-Hans&session=SECRET';
 const canon='https://tv.apple.com/tw/show/monarch-legacy-of-monsters/'+monarch;
+const primaryDoc=x=>({data:{item:x}}), primaryGet=d=>JSON.parse(d.body).data.item;
 const mkMonarch=()=>({...item(),id:monarch,title:'Monarch: Legacy of Monsters'});
 const html=(u=zhLogo, canonical=canon) => '<!doctype html><html lang="zh-Hant-TW"><head><link rel="canonical" href="'+canonical+'"></head><body>'
   +'<div data-testid="content-title"><h1>君主計畫</h1><div><picture>'
@@ -141,10 +142,10 @@ const html=(u=zhLogo, canonical=canon) => '<!doctype html><html lang="zh-Hant-TW
   +'<picture><source srcset="https://is1-ssl.mzstatic.com/image/thumb/OtherPinnedPicture/432x162.png 432w" type="image/png"></picture></body></html>';
 
 test('MONARCH 官网分支：只换同 ID 的片名 Logo，不把中文网页标题当成海报',()=>{
-  const input=doc(mkMonarch());
+  const input=primaryDoc(mkMonarch());
   const r=run({input,address:monarchAddress,reply:()=>[200,html()]});
   const expected=mkMonarch();expected.images.titleTreatment.url=zhLogo;
-  assert.deepEqual(get(r.out),expected);
+  assert.deepEqual(primaryGet(r.out),expected);
   assert.equal(r.requests.length,1);
   assert.match(r.requests[0].url,/^https:\/\/tv\.apple\.com\/tw\/show\/[^/]+\/umc\.cmc\./);
   assert.ok(!JSON.stringify(r.requests).includes('SECRET'));
@@ -159,12 +160,12 @@ test('MONARCH 官网分支：只换同 ID 的片名 Logo，不把中文网页标
 test('明确同片英文 CDN 标识仅可纠正其自身语言标签；其他中文标签仍保留',()=>{
   const item=mkMonarch();
   item.images.titleTreatment.locale='zh-Hans';
-  unchanged(run({input:doc(item),address:monarchAddress,reply:()=>[200,html()]}));
+  unchanged(run({input:primaryDoc(item),address:monarchAddress,reply:()=>[200,html()]}));
   item.images.titleTreatment.url='https://is1-ssl.mzstatic.com/image/thumb/2Pvq9Q1gy7cxOpfXK1_8Ew/{w}x{h}.{f}';
-  assert.equal(get(run({input:doc(item),address:monarchAddress,reply:()=>[200,html()]}).out).images.titleTreatment.url,zhLogo);
+  assert.equal(primaryGet(run({input:primaryDoc(item),address:monarchAddress,reply:()=>[200,html()]}).out).images.titleTreatment.url,zhLogo);
 });
 test('官网片名图位需中文证据和同 ID；外站、改图、错位和比例不符时不替换',()=>{
-  const input=doc(mkMonarch());
+  const input=primaryDoc(mkMonarch());
   for(const page of [
     html(zhLogo,canon.replace(monarch,id)),
     html(zhLogo,canon.replace('/tw/','/hk/')),
@@ -177,17 +178,17 @@ test('官网片名图位需中文证据和同 ID；外站、改图、错位和�
     html().replace('</h1><div>','</h1></div><div>'),
   ]) unchanged(run({input,address:monarchAddress,reply:()=>[200,page]}));
   const tall=mkMonarch();tall.images.titleTreatment.width=400;tall.images.titleTreatment.height=400;
-  unchanged(run({input:doc(tall),address:monarchAddress,reply:()=>[200,html()]}));
+  unchanged(run({input:primaryDoc(tall),address:monarchAddress,reply:()=>[200,html()]}));
   const onlyBG=mkMonarch();delete onlyBG.images.titleTreatment;
-  const r=run({input:doc(onlyBG),address:monarchAddress,reply:()=>[200,html()]});
+  const r=run({input:primaryDoc(onlyBG),address:monarchAddress,reply:()=>[200,html()]});
   unchanged(r);assert.equal(r.requests.length,0);
 });
 test('官网仅手动跟随一次可信同 ID、同地区、同类型不带查询的跳转',()=>{
-  const input=doc(mkMonarch());
+  const input=primaryDoc(mkMonarch());
   let n=0;
   const okay=run({input,address:monarchAddress,reply:()=>++n===1?[301,'',{Location:canon}]:[200,html()]});
   assert.equal(okay.requests.length,2);
-  assert.equal(get(okay.out).images.titleTreatment.url,zhLogo);
+  assert.equal(primaryGet(okay.out).images.titleTreatment.url,zhLogo);
   for(const loc of [canon+'?user=SECRET',canon.replace(monarch,id),canon.replace('/tw/','/hk/'),
     canon.replace('tv.apple.com','tv.apple.com.evil.net'),canon.replace('/tw/show/','/tw/movie/'),canon.replace('monarch-legacy-of-monsters','%2Fevil')]) {
     const r=run({input,address:monarchAddress,reply:()=>[301,'',{Location:loc}]});
@@ -197,7 +198,7 @@ test('官网仅手动跟随一次可信同 ID、同地区、同类型不带查�
   unchanged(loop);assert.equal(loop.requests.length,2);
 });
 test('官网迟到、HTTP 错误以及未核验片的目录 400 安全保留原图',()=>{
-  const input=doc(mkMonarch());
+  const input=primaryDoc(mkMonarch());
   const delayed=run({input,address:monarchAddress,reply:()=>[200,html()],wait:true});
   unchanged(delayed);assert.match(delayed.logs.join(),/到时使用已有结果/);
   const unknown=run({address:base+'shows/'+id,reply:()=>[400,'']});
@@ -211,7 +212,69 @@ test('官网迟到、HTTP 错误以及未核验片的目录 400 安全保留原�
 
 test('同一解析器走本次取得的 Apple 官方公开快照', {skip:!process.env.TVART_LIVE_HTML_FIXTURE},()=>{
   const snapshot=fs.readFileSync(process.env.TVART_LIVE_HTML_FIXTURE,'utf8');
-  const runWithRealPublicPage=run({input:doc(mkMonarch()),address:monarchAddress,reply:()=>[200,snapshot]});
-  assert.equal(get(runWithRealPublicPage.out).images.titleTreatment.url,zhLogo);
-  assert.equal(get(runWithRealPublicPage.out).images.poster.url,mkMonarch().images.poster.url);
+  const runWithRealPublicPage=run({input:primaryDoc(mkMonarch()),address:monarchAddress,reply:()=>[200,snapshot]});
+  assert.equal(primaryGet(runWithRealPublicPage.out).images.titleTreatment.url,zhLogo);
+  assert.equal(primaryGet(runWithRealPublicPage.out).images.poster.url,mkMonarch().images.poster.url);
+});
+
+const enRoot='https://is1-ssl.mzstatic.com/image/thumb/2Pvq9Q1gy7cxOpfXK1_8Ew/';
+const enLogo=enRoot+'/{w}x{h}.{f}'.slice(1);
+const englishContent=()=>({template:enLogo,width:4954,height:1196,locale:'zh-Hans-SG'});
+test('命中主体的新 contentLogo.template，严格保留相同 URL 的背景、相关条目和动作',()=>{
+  const owner={id:monarch,type:'Show',contentLogo:englishContent(),images:{background:enLogo},actions:{display:enLogo},description:'原文'};
+  const input={data:{item:owner},related:[{id:monarch,contentLogo:englishContent()}]};
+  const r=run({input,address:monarchAddress,reply:()=>[200,html()]});
+  const expected=JSON.parse(JSON.stringify(input));
+  expected.data.item.contentLogo.template=zhLogo;
+  assert.deepEqual(JSON.parse(r.out.body),expected);
+  assert.match(r.logs.join(),/片名图来源 contentLogo\.template/);
+  assert.equal(r.requests.length,1);
+});
+test('未知图键须有 exact English PNG/template；诊断只写允许的分类，不写自定义键、图片地址或值',()=>{
+  const sensitive='SECRET_PRIVATE_FIELD_AAAAA';
+  const node={id:monarch,images:{[sensitive]:enLogo},playable:{image:enLogo}};
+  const r=run({input:primaryDoc(node),address:monarchAddress,args:'mode=auto&debug=1',reply:()=>[200,html()]});
+  assert.equal(primaryGet(r.out).images[sensitive],zhLogo);
+  assert.equal(primaryGet(r.out).playable.image,enLogo);
+  const panel=run({panel:true,storage:r.storage});
+  assert.match(panel.out.content,/images\.其他图键\.直接图片值/);
+  for(const str of [sensitive,'https://','2Pvq','SASbl']) assert.ok(!panel.out.content.includes(str) && !r.logs.join().includes(str));
+  const otherPage=run({input:primaryDoc(node),address:url,args:'mode=cache',storage:r.storage});
+  unchanged(otherPage);
+});
+test('拒绝相关条目、另一影片、普通 URL 字段、背景、外域和带查询的伪装相同图',()=>{
+ const targets=[
+   {data:{related:[{id:monarch,contentLogo:englishContent()}]}},
+   {data:{item:{id,contentLogo:englishContent()}}},
+   primaryDoc({id:monarch,actions:{logo:enLogo},trailer:{image:enLogo},image:enLogo}),
+   primaryDoc({id:monarch,images:{poster:enLogo,background:enLogo,backdrop:enLogo,banner:enLogo,hero:enLogo,providerLogo:enLogo}}),
+   primaryDoc({id:monarch,contentLogo:{template:enLogo.replace('mzstatic.com','mzstatic.com.example.invalid')}}),
+   primaryDoc({id:monarch,contentLogo:{template:enLogo+'?secret=PRIVATE'}}),
+   primaryDoc({id:monarch,contentLogo:{template:enLogo.replace('/image/thumb/','/unrelated/')}}),
+ ];
+ for(const input of targets) {
+   const r=run({input,address:monarchAddress,reply:()=>[200,html()]});
+   unchanged(r);assert.equal(r.requests.length,0);
+   assert.match(r.logs.join(),/未匹配已核验英文素材/);
+ }
+});
+test('确认官方明确超级标题项可命中；普通详情栏目不搜索相同素材',()=>{
+   const hero={$kind:'SuperheroLockup',type:'Show',contentLogo:englishContent()};
+   const input={data:{shelves:[{itemKind:'SuperheroLockup',items:[hero]},{itemKind:'Ordinary',items:[hero]}]}};
+   const r=run({input,address:monarchAddress,reply:()=>[200,html()]});
+   const out=JSON.parse(r.out.body).data.shelves;
+   assert.equal(out[0].items[0].contentLogo.template,zhLogo);
+   assert.equal(out[1].items[0].contentLogo.template,enLogo);
+});
+
+test('无明确同片 ID 的主体只允许已核验准确英文素材，普通 titleTreatment 不猜；精确素材可按详情身份核对',()=>{
+   const unlabelled={type:'Show',images:{titleTreatment:{url:image('unverified'),width:800,height:200}}};
+   const declined=run({input:primaryDoc(unlabelled),address:monarchAddress,reply:()=>[200,html()]});
+   unchanged(declined);
+   assert.equal(declined.requests.length,0);
+   const tagged=JSON.parse(JSON.stringify(unlabelled));
+   tagged.images.titleTreatment.url=enLogo;
+   const accepted=run({input:primaryDoc(tagged),address:monarchAddress,reply:()=>[200,html()]});
+   assert.equal(primaryGet(accepted.out).images.titleTreatment.url,zhLogo);
+   assert.equal(accepted.requests.length,1);
 });
