@@ -1,2 +1,30 @@
-# TVArtZH
-Apple TV 中文封面增强：独立 Surge 模块（Beta）
+# TVArtZH · Apple TV 中文封面
+
+由 [酥脆（@sucvvi）](https://github.com/sucvvi) 维护的独立 Surge 模块。它尝试为 Apple TV 的首页、栏目与影片详情换用匹配的中文封面或片名 Logo。找不到同一影片、同一图位的候选时保留原图。本项目不是 Apple、Surge 或 iRingo 的官方项目，也不包含 TVKit 源码。
+
+## 安装
+
+在 **Surge → 模块 → 从 URL 安装** 粘贴 [TVArtZH.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/TVArtZH.sgmodule)，保留默认参数。模块仅匹配 Apple TV 的内容目录响应；需在自己的 Surge 环境中启用相应脚本和 HTTPS 解密。只使用并信任自己管理的 Surge 证书。打开 Apple TV 内容页后，可到 Surge 策略页查看「中文封面」的识别和替换数量。
+
+- 默认 `auto`：尝试匿名查询 Apple 的台湾地区内容目录，不更改账户地区、不改变播放权限。没有合适的中文素材就保留原图。
+- `learn`：仅从当前页面记录候选，不改图；`cache`：只用本地记录；`clear`：清空本模块缓存，用后切回 `auto`。
+- 已启用 [iRingo TVKit](https://nsringo.github.io/guide/apple-tv.html) 时，如果两个模块匹配同一响应，Surge 只运行第一条启用的规则；封面规则优先可能使 TVKit 在相同页面的改写不生效。遇到异常请停用 TVArtZH 对照测试。
+
+### 可选 TMDB 查询
+
+默认 `TMDBToken=off`，不访问 TMDB。只有自行填入读取令牌后才会尝试向 TMDB 查询影片标题、类型和年份；匹配到合适素材时，TMDB 候选可能优先。不要把令牌放入公开配置、订阅地址或问题反馈；模块参数也可能随 Surge 配置同步。使用该功能需遵守 [TMDB API 条款及署名要求](https://developer.themoviedb.org/docs/faq)，商用需另获许可。
+
+[<img alt="TMDB" width="105" src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg">](https://www.themoviedb.org/)
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## 验证范围
+
+**0.1.0 Beta**。目前通过 20 项离线模拟测试，尚未在 iPhone、Mac Surge 或 Apple TV 盒子上实机验证实际换图。识别依赖 Apple 返回的字段和可用素材，不保证每部片都能换，命中也不代表图片里的文字一定是中文。本仓库不分发 Apple 或 TMDB 海报文件。
+
+```sh
+node --check TVArtZH.js
+node --test tests/test.cjs
+```
+
+本地开发时，可把 `TVArtZH.local.sgmodule` 和 `TVArtZH.js` 放在同一个 Surge 配置目录。远程安装应使用上方的 HTTPS 地址，不必单独下载脚本。
