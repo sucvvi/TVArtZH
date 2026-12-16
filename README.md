@@ -6,7 +6,7 @@
 
 在 **Surge → 模块 → 从 URL 安装** 粘贴 [TVArtZH.sgmodule](https://raw.githubusercontent.com/sucvvi/TVArtZH/main/TVArtZH.sgmodule)，保留默认参数。模块仅匹配 Apple TV 的内容目录响应；需在自己的 Surge 环境中启用相应脚本和 HTTPS 解密。只使用并信任自己管理的 Surge 证书。打开 Apple TV 内容页后，可到 Surge 策略页查看「中文封面」的识别和替换数量。
 
-- 默认 `auto`：尝试匿名查询 Apple 的台湾地区内容目录，不更改账户地区、不改变播放权限。没有合适的中文素材就保留原图。
+- 默认 `auto`：对已经核验的影片详情优先查 Apple TV 台湾公开网页的**片名 Logo**；其它影片仍尝试匿名目录。网页中文片名不等于图中文字也是中文，未核验同片同图位时会保留原图，不更改账户地区或播放权限。
 - `learn`：仅从当前页面记录候选，不改图；`cache`：只用本地记录；`clear`：清空本模块缓存，用后切回 `auto`。
 - 已启用 [iRingo TVKit](https://nsringo.github.io/guide/apple-tv.html) 时，如果两个模块匹配同一响应，Surge 只运行第一条启用的规则；封面规则优先可能使 TVKit 在相同页面的改写不生效。遇到异常请停用 TVArtZH 对照测试。
 
@@ -20,7 +20,9 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## 验证范围
 
-**0.1.0 Beta**。目前通过 20 项离线模拟测试，尚未在 iPhone、Mac Surge 或 Apple TV 盒子上实机验证实际换图。识别依赖 Apple 返回的字段和可用素材，不保证每部片都能换，命中也不代表图片里的文字一定是中文。本仓库不分发 Apple 或 TMDB 海报文件。
+**0.1.1 Beta**。已验证 [《君主計畫》台湾公开详情](https://tv.apple.com/tw/show/umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew) 的同片中文片名 Logo。只有详情响应里的明确同类片名图位且比例适合时才替换；背景、海报或其他片名不由这条官网路径替换。其它片遇到目录 HTTP 400 会明确给出未核验原因。尚未在 iPhone、Mac Surge 或 Apple TV 盒子上实机验证实际换图；本仓库不分发 Apple 或 TMDB 海报文件。
+
+建议使用支持禁用自动 Cookie 和跳转的 [Surge iOS 5.9.0+ / Mac 5.5.0+](https://manual.nssurge.com/scripting/api.html)。所有官网访问仅走公开页面，不发送原请求或凭据；这部已核验详情查询最长等待 4.2 秒，其他页面仍最多 2.6 秒，超时保留未匹配图片。
 
 ```sh
 node --check TVArtZH.js

@@ -19,14 +19,14 @@ function run({input=doc(item()),alternate=doc(item('zh')),args='',storage={},add
  const sandbox={$argument:args,$persistentStore:{read:k=>storage[k],write:(v,k)=>{storage[k]=v;return true;}},
    console:{log:t=>logs.push(t)},$done:o=>outputs.push(o),setTimeout:(f,t)=>timers.push([f,t]),
    $httpClient:{get:(o,cb)=>{
-     requests.push(o); const [status,data]=reply?reply(o):[200,alternate];
-     const send=()=>cb(null,{status},typeof data==='string'?data:JSON.stringify(data));
+     requests.push(o); const [status,data,headers={}]=reply?reply(o):[200,alternate];
+     const send=()=>cb(null,{status,headers},typeof data==='string'?data:JSON.stringify(data));
      if(wait) late.push(send); else send();
    }}};
  if(!panel) Object.assign(sandbox,{$request:{url:address,method,headers:{Cookie:'SECRET',Authorization:'SECRET'}},
      $response:{status:code,body:typeof input==='string'?input:JSON.stringify(input)}});
  src.runInNewContext(sandbox,{timeout:2000});
- for(const [fn,t] of timers) {assert.ok(t<=2600);fn();}
+ for(const [fn,t] of timers) {assert.ok(t<=(address.includes('/uts/v3/shows/umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew')?4200:2600));fn();}
  late.forEach(fn=>fn());
  assert.equal(outputs.length,1);
  return {out:outputs[0],storage,logs,requests};
@@ -127,4 +127,91 @@ test('小型压力测试 · 240 张卡片',()=>{
 test('手动收录不会被后续自动请求覆盖',()=>{
  const {storage}=run({input:doc(item('learned')),args:'mode=learn'});
  const r=run({input:doc(item(),{...item(),id:id+'b'}),storage});assert.equal(get(r.out).images.poster.url,image('learnedp'));
+});
+
+const monarch='umc.cmc.62l8x0ixrhyq3yaqa5y8yo7ew';
+const asset='SASblfltdW4oq8d8w2Rp4w';
+const zhLogo='https://is1-ssl.mzstatic.com/image/thumb/'+asset+'/432x162.png';
+const monarchAddress=base+'shows/'+monarch+'?locale=zh-Hans&session=SECRET';
+const canon='https://tv.apple.com/tw/show/monarch-legacy-of-monsters/'+monarch;
+const mkMonarch=()=>({...item(),id:monarch,title:'Monarch: Legacy of Monsters'});
+const html=(u=zhLogo, canonical=canon) => '<!doctype html><html lang="zh-Hant-TW"><head><link rel="canonical" href="'+canonical+'"></head><body>'
+  +'<div data-testid="content-title"><h1>君主計畫</h1><div><picture>'
+  +'<source srcset="'+u+' 432w" type="image/png"><img alt="君主計畫" src="/assets/artwork/1x1.gif"></picture></div></div>'
+  +'<picture><source srcset="https://is1-ssl.mzstatic.com/image/thumb/OtherPinnedPicture/432x162.png 432w" type="image/png"></picture></body></html>';
+
+test('MONARCH 官网分支：只换同 ID 的片名 Logo，不把中文网页标题当成海报',()=>{
+  const input=doc(mkMonarch());
+  const r=run({input,address:monarchAddress,reply:()=>[200,html()]});
+  const expected=mkMonarch();expected.images.titleTreatment.url=zhLogo;
+  assert.deepEqual(get(r.out),expected);
+  assert.equal(r.requests.length,1);
+  assert.match(r.requests[0].url,/^https:\/\/tv\.apple\.com\/tw\/show\/[^/]+\/umc\.cmc\./);
+  assert.ok(!JSON.stringify(r.requests).includes('SECRET'));
+  assert.equal(r.requests[0]['auto-cookie'],false);
+  assert.equal(r.requests[0]['auto-redirect'],false);
+  assert.deepEqual(Object.keys(r.requests[0].headers),['Accept','Accept-Language']);
+  assert.match(r.logs.join(),/官网.*已核验同片中文片名图/);
+  const repeat=run({input,address:monarchAddress,storage:r.storage,reply:()=>[403,'']});
+  assert.equal(repeat.requests.length,0);
+  assert.equal(repeat.out.body,r.out.body);
+});
+test('明确同片英文 CDN 标识仅可纠正其自身语言标签；其他中文标签仍保留',()=>{
+  const item=mkMonarch();
+  item.images.titleTreatment.locale='zh-Hans';
+  unchanged(run({input:doc(item),address:monarchAddress,reply:()=>[200,html()]}));
+  item.images.titleTreatment.url='https://is1-ssl.mzstatic.com/image/thumb/2Pvq9Q1gy7cxOpfXK1_8Ew/{w}x{h}.{f}';
+  assert.equal(get(run({input:doc(item),address:monarchAddress,reply:()=>[200,html()]}).out).images.titleTreatment.url,zhLogo);
+});
+test('官网片名图位需中文证据和同 ID；外站、改图、错位和比例不符时不替换',()=>{
+  const input=doc(mkMonarch());
+  for(const page of [
+    html(zhLogo,canon.replace(monarch,id)),
+    html(zhLogo,canon.replace('/tw/','/hk/')),
+    html(zhLogo,canon.replace('/show/','/movie/')),
+    html(zhLogo,canon+'?session=SECRET'),
+    html(zhLogo.replace(asset,'WrongOfficialAsset')),
+    html(zhLogo.replace('mzstatic.com','mzstatic.com.evil.net')),
+    html().replace('君主計畫','Monarch'),
+    html().replace('content-title','provider-title'),
+    html().replace('</h1><div>','</h1></div><div>'),
+  ]) unchanged(run({input,address:monarchAddress,reply:()=>[200,page]}));
+  const tall=mkMonarch();tall.images.titleTreatment.width=400;tall.images.titleTreatment.height=400;
+  unchanged(run({input:doc(tall),address:monarchAddress,reply:()=>[200,html()]}));
+  const onlyBG=mkMonarch();delete onlyBG.images.titleTreatment;
+  const r=run({input:doc(onlyBG),address:monarchAddress,reply:()=>[200,html()]});
+  unchanged(r);assert.equal(r.requests.length,0);
+});
+test('官网仅手动跟随一次可信同 ID、同地区、同类型不带查询的跳转',()=>{
+  const input=doc(mkMonarch());
+  let n=0;
+  const okay=run({input,address:monarchAddress,reply:()=>++n===1?[301,'',{Location:canon}]:[200,html()]});
+  assert.equal(okay.requests.length,2);
+  assert.equal(get(okay.out).images.titleTreatment.url,zhLogo);
+  for(const loc of [canon+'?user=SECRET',canon.replace(monarch,id),canon.replace('/tw/','/hk/'),
+    canon.replace('tv.apple.com','tv.apple.com.evil.net'),canon.replace('/tw/show/','/tw/movie/'),canon.replace('monarch-legacy-of-monsters','%2Fevil')]) {
+    const r=run({input,address:monarchAddress,reply:()=>[301,'',{Location:loc}]});
+    unchanged(r);assert.equal(r.requests.length,1);
+  }
+  const loop=run({input,address:monarchAddress,reply:()=>[301,'',{Location:canon}]});
+  unchanged(loop);assert.equal(loop.requests.length,2);
+});
+test('官网迟到、HTTP 错误以及未核验片的目录 400 安全保留原图',()=>{
+  const input=doc(mkMonarch());
+  const delayed=run({input,address:monarchAddress,reply:()=>[200,html()],wait:true});
+  unchanged(delayed);assert.match(delayed.logs.join(),/到时使用已有结果/);
+  const unknown=run({address:base+'shows/'+id,reply:()=>[400,'']});
+  unchanged(unknown);assert.equal(unknown.requests.length,1);
+  assert.match(unknown.logs.join(),/目录 HTTP 400.*尚无该片的官网中文图位验证/);
+  const deny=run({input,address:monarchAddress,reply:()=>[403,'']});
+  unchanged(deny);assert.match(deny.logs.join(),/暂不可用.*保留原图/);
+  const covered=run({input,address:monarchAddress,storage:deny.storage,reply:()=>[200,html()]});
+  unchanged(covered);assert.equal(covered.requests.length,0);
+});
+
+test('同一解析器走本次取得的 Apple 官方公开快照', {skip:!process.env.TVART_LIVE_HTML_FIXTURE},()=>{
+  const snapshot=fs.readFileSync(process.env.TVART_LIVE_HTML_FIXTURE,'utf8');
+  const runWithRealPublicPage=run({input:doc(mkMonarch()),address:monarchAddress,reply:()=>[200,snapshot]});
+  assert.equal(get(runWithRealPublicPage.out).images.titleTreatment.url,zhLogo);
+  assert.equal(get(runWithRealPublicPage.out).images.poster.url,mkMonarch().images.poster.url);
 });
